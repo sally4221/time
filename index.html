@@ -1,0 +1,2659 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>極光倒數計時器｜128種風格・語音・音樂</title>
+  <style>
+    /* ==========================================================================
+       1. 基礎設計系統與動態主題變數 (Design Tokens & Dynamic Theme Variables)
+       ========================================================================== */
+    :root {
+      --bg-gradient: linear-gradient(135deg, #1e3a8a 0%, #4c1d95 52%, #7c3aed 100%);
+      --bg-image: none;
+      --bg-overlay: rgba(10, 15, 35, 0.25);
+      --text-primary: #ffffff;
+      --text-secondary: rgba(255, 255, 255, 0.78);
+      --accent-color: #38bdf8;
+      --accent-secondary: #c084fc;
+      --surface-bg: rgba(255, 255, 255, 0.11);
+      --surface-hover: rgba(255, 255, 255, 0.2);
+      --surface-border: rgba(255, 255, 255, 0.22);
+      --panel-bg: rgba(15, 23, 42, 0.88);
+      --panel-text: #f8fafc;
+      --panel-border: rgba(255, 255, 255, 0.16);
+      --shadow-glow: 0 0 48px rgba(56, 189, 248, 0.35);
+      --timer-font: 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', system-ui, -apple-system, sans-serif;
+      --timer-weight: 900;
+      --card-radius: 32px;
+      --btn-radius: 999px;
+      --border-width: 1.5px;
+      --danger-color: #fb7185;
+      --success-color: #34d399;
+      --transition-speed: 0.45s;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+      font-family: 'Segoe UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', system-ui, sans-serif;
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    body {
+      position: relative;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-gradient);
+      transition: background var(--transition-speed) ease, color var(--transition-speed) ease;
+    }
+
+    /* 背景圖片圖層與遮罩 */
+    .bg-image-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background-image: var(--bg-image);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      pointer-events: none;
+    }
+
+    body.has-custom-bg .bg-image-layer {
+      opacity: 1;
+    }
+
+    .bg-overlay-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: var(--bg-overlay);
+      transition: background 0.45s ease;
+      pointer-events: none;
+    }
+
+    /* 風格紋理圖層 (CSS Patterns) */
+    .bg-pattern-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      opacity: 0.35;
+      transition: opacity 0.45s ease;
+    }
+
+    body[data-pattern="tech"] .bg-pattern-layer {
+      background-image:
+        linear-gradient(to right, currentColor 1px, transparent 1px),
+        linear-gradient(to bottom, currentColor 1px, transparent 1px);
+      background-size: 44px 44px;
+      opacity: 0.08;
+    }
+
+    body[data-pattern="cartoon"] .bg-pattern-layer {
+      background-image: radial-gradient(currentColor 2.2px, transparent 2.2px);
+      background-size: 28px 28px;
+      opacity: 0.14;
+    }
+
+    body[data-pattern="ocean"] .bg-pattern-layer {
+      background-image: repeating-radial-gradient(
+        circle at 50% 120%,
+        transparent 0,
+        transparent 28px,
+        currentColor 29px,
+        transparent 31px
+      );
+      opacity: 0.1;
+    }
+
+    body[data-pattern="cloud"] .bg-pattern-layer {
+      background:
+        radial-gradient(circle at 20% 25%, rgba(255,255,255,0.28) 0%, transparent 38%),
+        radial-gradient(circle at 80% 30%, rgba(255,255,255,0.22) 0%, transparent 42%),
+        radial-gradient(circle at 50% 80%, rgba(255,255,255,0.2) 0%, transparent 45%);
+      opacity: 0.65;
+    }
+
+    body[data-pattern="landscape"] .bg-pattern-layer {
+      background:
+        linear-gradient(175deg, transparent 58%, rgba(0, 0, 0, 0.12) 58.5%, rgba(0, 0, 0, 0.22) 100%),
+        linear-gradient(188deg, transparent 66%, rgba(0, 0, 0, 0.16) 66.5%, rgba(0, 0, 0, 0.3) 100%);
+      opacity: 0.65;
+    }
+
+    body[data-pattern="cosmos"] .bg-pattern-layer {
+      background-image:
+        radial-gradient(2px 2px at 15% 25%, currentColor, transparent),
+        radial-gradient(1.5px 1.5px at 72% 18%, currentColor, transparent),
+        radial-gradient(2px 2px at 44% 62%, currentColor, transparent),
+        radial-gradient(1px 1px at 85% 74%, currentColor, transparent),
+        radial-gradient(1.5px 1.5px at 28% 84%, currentColor, transparent);
+      background-size: 220px 220px;
+      opacity: 0.28;
+    }
+
+    /* 動態粒子畫布 */
+    #ambientCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ==========================================================================
+       2. 右上方浮動設定與頂部狀態膠囊
+       ========================================================================== */
+    .floating-top-right {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .floating-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 48px;
+      padding: 0 18px;
+      border-radius: 999px;
+      border: var(--border-width) solid var(--surface-border);
+      background: var(--surface-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text-primary);
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+      transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .floating-btn:hover {
+      transform: translateY(-2px);
+      background: var(--surface-hover);
+      box-shadow: var(--shadow-glow);
+    }
+
+    .floating-btn:active {
+      transform: scale(0.96);
+    }
+
+    .floating-btn.icon-only {
+      width: 48px;
+      padding: 0;
+    }
+
+    .floating-btn svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    /* 左上角風格與時段徽章 */
+    .floating-top-left {
+      position: fixed;
+      top: 20px;
+      left: 20px;
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      max-width: calc(100vw - 180px);
+    }
+
+    .theme-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--surface-bg);
+      border: 1px solid var(--surface-border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .theme-badge:hover {
+      transform: translateY(-1px);
+      background: var(--surface-hover);
+    }
+
+    .theme-badge .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--accent-color);
+      box-shadow: 0 0 10px var(--accent-color);
+    }
+
+    /* ==========================================================================
+       3. 主計時器容器與 8 大結構化計時器版面樣式 (搭配 128 主題)
+       ========================================================================== */
+    .main-stage {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 820px;
+      padding: 86px 20px 96px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+    }
+
+    .headline-area {
+      text-align: center;
+    }
+
+    .headline-kicker {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--accent-color);
+      margin-bottom: 6px;
+    }
+
+    .headline-title {
+      font-size: clamp(1.5rem, 3.6vw, 2.35rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      text-shadow: 0 4px 20px rgba(0, 0, 0, 0.16);
+    }
+
+    /* 計時器核心卡片 */
+    .timer-shell {
+      position: relative;
+      width: 100%;
+      max-width: 580px;
+      padding: 34px 28px;
+      border-radius: var(--card-radius);
+      background: var(--surface-bg);
+      border: var(--border-width) solid var(--surface-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22), var(--shadow-glow);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      transition: all var(--transition-speed) ease;
+    }
+
+    /* 計時器結構變體 (Layout Variants) */
+    body[data-layout="cyber-hud"] .timer-shell {
+      border-radius: 12px;
+      border-width: 2px;
+      clip-path: polygon(0 18px, 18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+    }
+
+    body[data-layout="cartoon-pop"] .timer-shell {
+      border-radius: 36px;
+      border-width: 4px;
+      border-color: var(--text-primary);
+      box-shadow: 0 12px 0 var(--accent-secondary), 0 20px 40px rgba(0,0,0,0.2);
+    }
+
+    body[data-layout="bold-minimal"] .timer-shell {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      padding: 18px 12px;
+    }
+
+    body[data-layout="cloud-pill"] .timer-shell {
+      border-radius: 64px;
+      box-shadow: 0 24px 70px rgba(255, 255, 255, 0.16), var(--shadow-glow);
+    }
+
+    body[data-layout="horizon-split"] .timer-shell {
+      border-radius: 22px;
+      border-top: 6px solid var(--accent-color);
+      border-bottom: 6px solid var(--accent-secondary);
+    }
+
+    body[data-layout="wave-badge"] .timer-shell {
+      border-radius: 44px 18px 44px 18px;
+    }
+
+    body[data-layout="retro-led"] .timer-shell {
+      border-radius: 16px;
+      border-width: 3px;
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.35), var(--shadow-glow);
+    }
+
+    body[data-layout="retro-led"] .timer-digits {
+      font-family: 'Consolas', 'Courier New', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    body[data-layout="double-ring"] .progress-track {
+      stroke-dasharray: 8 6;
+      stroke-width: 8;
+    }
+
+    body[data-layout="ink-classic"] .timer-digits {
+      font-family: 'Georgia', 'PMingLiU', 'Noto Serif TC', serif;
+      letter-spacing: 0.02em;
+    }
+
+    body[data-layout="neon-octa"] .timer-shell {
+      border-radius: 28px;
+      box-shadow: 0 0 0 2px var(--accent-color), 0 0 36px var(--accent-secondary);
+    }
+
+    body[data-layout="minimal-giant"] .progress-svg {
+      opacity: 0.22;
+    }
+
+    body[data-layout="minimal-giant"] .timer-digits {
+      font-size: clamp(4.2rem, 15vw, 6.8rem);
+    }
+
+    /* SVG 圓環與計時文字疊加區 */
+    .timer-dial {
+      position: relative;
+      width: min(330px, 74vw);
+      height: min(330px, 74vw);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border-radius: 50%;
+      transition: transform 0.25s ease;
+    }
+
+    .timer-dial:hover {
+      transform: scale(1.025);
+    }
+
+    .timer-dial:hover .click-hint {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .progress-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    .progress-track {
+      fill: none;
+      stroke: var(--surface-border);
+      stroke-width: 10;
+    }
+
+    .progress-ring {
+      fill: none;
+      stroke: url(#ringGradient);
+      stroke-width: 12;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      filter: drop-shadow(0 0 12px var(--accent-color));
+    }
+
+    /* 大膽文字編排：計時數字 */
+    .timer-readout-wrap {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 16px;
+    }
+
+    .timer-digits {
+      font-family: var(--timer-font);
+      font-weight: var(--timer-weight);
+      font-size: clamp(3.6rem, 13vw, 5.8rem);
+      line-height: 0.96;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease;
+    }
+
+    .timer-status-pill {
+      margin-top: 10px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--surface-bg);
+      border: 1px solid var(--surface-border);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+    }
+
+    .click-hint {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent-color);
+      opacity: 0.72;
+      transform: translateY(2px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    /* 倒數進行中動畫 */
+    .timer-shell.is-running .timer-dial {
+      animation: dialBreathing 2.4s ease-in-out infinite;
+    }
+
+    .timer-shell.tick-pulse .timer-digits {
+      transform: scale(1.045);
+    }
+
+    .timer-shell.is-critical .timer-digits {
+      color: var(--danger-color);
+      animation: criticalPulse 0.9s ease-in-out infinite;
+    }
+
+    .timer-shell.is-critical .progress-ring {
+      filter: drop-shadow(0 0 18px var(--danger-color));
+    }
+
+    .timer-shell.is-finished {
+      animation: finishShake 0.65s ease-in-out 2;
+    }
+
+    @keyframes dialBreathing {
+      0%, 100% { filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.15)); }
+      50% { filter: drop-shadow(0 0 30px var(--accent-color)); }
+    }
+
+    @keyframes criticalPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    @keyframes finishShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px) rotate(-1deg); }
+      40% { transform: translateX(8px) rotate(1deg); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+
+    /* ==========================================================================
+       4. 控制按鈕、快速時間、+1/-1 分鐘微調
+       ========================================================================== */
+    .adjust-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn-primary, .btn-secondary, .btn-chip {
+      font-family: inherit;
+      cursor: pointer;
+      border: var(--border-width) solid var(--surface-border);
+      transition: transform 0.16s ease, background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 148px;
+      height: 54px;
+      padding: 0 28px;
+      border-radius: var(--btn-radius);
+      background: linear-gradient(135deg, var(--accent-color), var(--accent-secondary));
+      border-color: transparent;
+      color: #ffffff;
+      font-size: 1.08rem;
+      font-weight: 900;
+      letter-spacing: 0.06em;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22), var(--shadow-glow);
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: scale(0.96);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 50px;
+      padding: 0 20px;
+      border-radius: var(--btn-radius);
+      background: var(--surface-bg);
+      color: var(--text-primary);
+      font-size: 0.96rem;
+      font-weight: 800;
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+      transform: translateY(-2px);
+    }
+
+    .btn-secondary:active {
+      transform: scale(0.96);
+    }
+
+    /* 快速設定 1, 5, 10, 15, 20, 30 分鐘 */
+    .presets-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .btn-chip {
+      padding: 10px 18px;
+      border-radius: var(--btn-radius);
+      background: var(--surface-bg);
+      color: var(--text-primary);
+      font-size: 0.92rem;
+      font-weight: 800;
+      backdrop-filter: blur(8px);
+    }
+
+    .btn-chip:hover {
+      background: var(--surface-hover);
+      transform: translateY(-2px);
+    }
+
+    .btn-chip.is-active {
+      background: var(--accent-color);
+      color: #0f172a;
+      border-color: transparent;
+      box-shadow: 0 0 18px var(--accent-color);
+    }
+
+    /* ==========================================================================
+       5. 底部迷你音樂與語音快捷條
+       ========================================================================== */
+    .bottom-dock {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--surface-bg);
+      border: 1px solid var(--surface-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+    }
+
+    .dock-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .dock-btn:hover {
+      background: var(--surface-hover);
+    }
+
+    .dock-btn.is-on {
+      background: var(--accent-color);
+      color: #0f172a;
+    }
+
+    .dock-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--surface-border);
+      flex-shrink: 0;
+    }
+
+    .music-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 14px;
+    }
+
+    .music-bars span {
+      width: 3px;
+      height: 4px;
+      border-radius: 2px;
+      background: currentColor;
+      transition: height 0.2s ease;
+    }
+
+    .music-playing .music-bars span:nth-child(1) { animation: eqBar 0.7s ease-in-out infinite; }
+    .music-playing .music-bars span:nth-child(2) { animation: eqBar 0.55s ease-in-out 0.15s infinite; }
+    .music-playing .music-bars span:nth-child(3) { animation: eqBar 0.8s ease-in-out 0.3s infinite; }
+
+    @keyframes eqBar {
+      0%, 100% { height: 4px; }
+      50% { height: 14px; }
+    }
+
+    /* ==========================================================================
+       6. 對話方塊 (自訂時間 Modal) 與設定抽屜 (Settings Drawer)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 23, 0.62);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+    }
+
+    .modal-backdrop.is-open {
+      display: flex;
+      opacity: 1;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      border: 1px solid var(--panel-border);
+      border-radius: 26px;
+      padding: 26px;
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.48);
+      transform: translateY(10px);
+      transition: transform 0.25s ease;
+    }
+
+    .modal-backdrop.is-open .modal-card {
+      transform: translateY(0);
+    }
+
+    .modal-title {
+      font-size: 1.25rem;
+      font-weight: 900;
+      margin-bottom: 6px;
+    }
+
+    .modal-desc {
+      font-size: 0.88rem;
+      opacity: 0.78;
+      margin-bottom: 20px;
+    }
+
+    .time-inputs-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .time-input-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 18px;
+      padding: 14px 10px;
+    }
+
+    .time-input-box label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      opacity: 0.78;
+    }
+
+    .time-input-box input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      text-align: center;
+      color: #ffffff;
+      font-size: 2.5rem;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .time-colon {
+      font-size: 2.2rem;
+      font-weight: 900;
+      opacity: 0.6;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* 設定側邊抽屜 */
+    .settings-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(2, 6, 23, 0.52);
+      backdrop-filter: blur(5px);
+      display: none;
+    }
+
+    .settings-backdrop.is-open {
+      display: block;
+    }
+
+    .settings-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 75;
+      width: min(460px, 100vw);
+      background: var(--panel-bg);
+      color: var(--panel-text);
+      border-left: 1px solid var(--panel-border);
+      box-shadow: -18px 0 50px rgba(0, 0, 0, 0.45);
+      transform: translateX(100%);
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .settings-drawer.is-open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 20px 22px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-header h2 {
+      font-size: 1.2rem;
+      font-weight: 900;
+    }
+
+    .close-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .drawer-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 12px 20px 0;
+      border-bottom: 1px solid var(--panel-border);
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      padding: 10px 14px;
+      border: none;
+      background: transparent;
+      color: rgba(248, 250, 252, 0.65);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 800;
+      cursor: pointer;
+      border-bottom: 3px solid transparent;
+      white-space: nowrap;
+    }
+
+    .tab-btn.is-active {
+      color: #38bdf8;
+      border-bottom-color: #38bdf8;
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .tab-pane {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .tab-pane.is-active {
+      display: flex;
+    }
+
+    .section-card {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 900;
+      color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* 推薦配色卡片 */
+    .recommended-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .palette-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: #ffffff;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      transition: border-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .palette-card:hover {
+      transform: translateY(-1px);
+      border-color: #38bdf8;
+    }
+
+    .palette-card.is-active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+    }
+
+    .palette-swatch {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .palette-info {
+      overflow: hidden;
+    }
+
+    .palette-name {
+      font-size: 0.85rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .palette-sub {
+      font-size: 0.72rem;
+      opacity: 0.7;
+    }
+
+    /* 網址輸入欄位 */
+    .url-input-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    .text-input {
+      flex: 1;
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(0, 0, 0, 0.28);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 0.88rem;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: #38bdf8;
+    }
+
+    .btn-small {
+      height: 42px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #38bdf8;
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-small.ghost {
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+    }
+
+    /* 128 種風格篩選與清單 */
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .filter-pill {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.05);
+      color: #e2e8f0;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .filter-pill.is-active {
+      background: #38bdf8;
+      color: #0f172a;
+      border-color: transparent;
+    }
+
+    .themes-grid-128 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .theme-item-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #ffffff;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.2s ease;
+    }
+
+    .theme-item-btn:hover {
+      border-color: #38bdf8;
+      transform: translateY(-1px);
+    }
+
+    .theme-item-btn.is-active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    .theme-dot-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+
+    .theme-meta {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .theme-title {
+      font-size: 0.8rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .theme-tags {
+      font-size: 0.68rem;
+      opacity: 0.68;
+    }
+
+    /* 開關列與拉桿 */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 46px;
+      height: 26px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background-color: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      transition: 0.25s;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      height: 20px;
+      width: 20px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      border-radius: 50%;
+      transition: 0.25s;
+    }
+
+    .switch input:checked + .slider {
+      background-color: #38bdf8;
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+
+    .range-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.86rem;
+    }
+
+    .range-row input[type="range"] {
+      flex: 1;
+      accent-color: #38bdf8;
+    }
+
+    /* 音樂曲目清單 */
+    .track-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .track-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      color: #ffffff;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+
+    .track-item.is-active {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.18);
+    }
+
+    /* 音效測試格 */
+    .sound-test-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Toast 提示 */
+    .toast {
+      position: fixed;
+      top: 78px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 95;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      font-size: 0.88rem;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 響應式微調 */
+    @media (max-width: 600px) {
+      .floating-top-left {
+        top: 14px;
+        left: 14px;
+      }
+      .floating-top-right {
+        top: 14px;
+        right: 14px;
+      }
+      .timer-shell {
+        padding: 24px 16px;
+      }
+      .recommended-grid, .themes-grid-128 {
+        grid-template-columns: 1fr;
+      }
+      .floating-btn span.hide-sm {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body data-pattern="cosmos" data-layout="ring">
+  <!-- 背景圖層系統 -->
+  <div class="bg-image-layer" id="bgImageLayer"></div>
+  <div class="bg-overlay-layer" id="bgOverlayLayer"></div>
+  <div class="bg-pattern-layer" id="bgPatternLayer"></div>
+  <canvas id="ambientCanvas"></canvas>
+
+  <!-- 左上方：目前風格狀態 & 時段資訊 -->
+  <div class="floating-top-left">
+    <button class="theme-badge" id="quickRandomThemeBtn" title="點擊依現在時間隨機切換風格">
+      <span class="dot"></span>
+      <span id="currentThemeLabel">#001 藍紫極光（暗）</span>
+      <span id="timePeriodLabel" style="opacity:0.72;">・午後</span>
+    </button>
+  </div>
+
+  <!-- 右上方：浮動設定按鈕 -->
+  <div class="floating-top-right">
+    <button class="floating-btn" id="openSettingsBtn" aria-label="開啟設定">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+      <span class="hide-sm">風格與設定</span>
+    </button>
+  </div>
+
+  <!-- 主畫面計時器區 -->
+  <main class="main-stage">
+    <header class="headline-area">
+      <div class="headline-kicker" id="styleCategoryKicker">FOCUS &amp; RHYTHM TIMER</div>
+      <h1 class="headline-title" id="mainTitle">專注時刻・倒數計時</h1>
+    </header>
+
+    <section class="timer-shell" id="timerShell">
+      <!-- 點擊時鐘數字區域即可開啟分秒設定對話方塊 -->
+      <div class="timer-dial" id="timerDialBtn" role="button" tabindex="0" aria-label="點擊設定分與秒">
+        <svg class="progress-svg" viewBox="0 0 260 260">
+          <defs>
+            <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="var(--accent-color)" />
+              <stop offset="100%" stop-color="var(--accent-secondary)" />
+            </linearGradient>
+          </defs>
+          <circle class="progress-track" cx="130" cy="130" r="114"></circle>
+          <circle class="progress-ring" id="progressRing" cx="130" cy="130" r="114"></circle>
+        </svg>
+
+        <div class="timer-readout-wrap">
+          <div class="timer-digits" id="timerDisplay">05:00</div>
+          <div class="timer-status-pill" id="timerStatusText">準備就緒</div>
+          <div class="click-hint">點選數字可直接設定分與秒</div>
+        </div>
+      </div>
+
+      <!-- 主控按鈕與 +1/-1 分鐘微調 -->
+      <div class="adjust-row">
+        <button class="btn-secondary" id="minusOneMinBtn" title="減少 1 分鐘">−1 分鐘</button>
+        <button class="btn-primary" id="startPauseBtn">開始倒數</button>
+        <button class="btn-secondary" id="plusOneMinBtn" title="增加 1 分鐘">+1 分鐘</button>
+        <button class="btn-secondary" id="resetBtn" title="重設目前設定時間">重設</button>
+      </div>
+
+      <!-- 快速時間預設按鈕：1, 5, 10, 15, 20, 30 分鐘 -->
+      <div class="presets-grid" id="presetButtons">
+        <button class="btn-chip" data-minutes="1">1 分鐘</button>
+        <button class="btn-chip is-active" data-minutes="5">5 分鐘</button>
+        <button class="btn-chip" data-minutes="10">10 分鐘</button>
+        <button class="btn-chip" data-minutes="15">15 分鐘</button>
+        <button class="btn-chip" data-minutes="20">20 分鐘</button>
+        <button class="btn-chip" data-minutes="30">30 分鐘</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- 底部迷你音樂與語音、隨機樣式快捷控制列 -->
+  <div class="bottom-dock" id="bottomDock">
+    <button class="dock-btn" id="dockMusicToggleBtn" title="播放或暫停背景音樂">
+      <span class="music-bars"><span></span><span></span><span></span></span>
+      <span id="dockMusicLabel">播放音樂</span>
+    </button>
+    <button class="dock-btn" id="dockNextTrackBtn" title="切換下一首音樂">♪ <span id="dockTrackName">深海專注</span></button>
+    <span class="dock-divider"></span>
+    <button class="dock-btn is-on" id="dockVoiceToggleBtn" title="開啟或關閉語音倒數播報">🗣️ 語音倒數：開</button>
+    <span class="dock-divider"></span>
+    <button class="dock-btn" id="dockTimeThemeBtn" title="依現在時間隨機變換背景風格">🎲 依時間換背景</button>
+  </div>
+
+  <!-- 點選時鐘數字顯示的自訂分/秒對話方塊 -->
+  <div class="modal-backdrop" id="customTimeModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="customTimeModalTitle">
+      <h3 class="modal-title" id="customTimeModalTitle">設定倒數時間</h3>
+      <p class="modal-desc">請直接輸入您要倒數的「分鐘」與「秒數」：</p>
+      <div class="time-inputs-row">
+        <div class="time-input-box">
+          <label for="inputMinutes">分鐘 (0–999)</label>
+          <input type="number" id="inputMinutes" min="0" max="999" value="5" />
+        </div>
+        <div class="time-colon">:</div>
+        <div class="time-input-box">
+          <label for="inputSeconds">秒數 (0–59)</label>
+          <input type="number" id="inputSeconds" min="0" max="59" value="0" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-small ghost" id="cancelCustomTimeBtn">取消</button>
+        <button class="btn-small" id="applyCustomTimeBtn">套用時間</button>
+        <button class="btn-small" id="applyAndStartBtn" style="background: #34d399;">套用並開始</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右側設定抽屜面板 -->
+  <div class="settings-backdrop" id="settingsBackdrop"></div>
+  <aside class="settings-drawer" id="settingsDrawer" aria-label="樣式與功能設定">
+    <div class="drawer-header">
+      <h2>計時器設定與 128 種風格</h2>
+      <button class="close-btn" id="closeSettingsBtn" aria-label="關閉設定">✕</button>
+    </div>
+
+    <div class="drawer-tabs">
+      <button class="tab-btn is-active" data-tab="tab-colors">配色與背景圖</button>
+      <button class="tab-btn" data-tab="tab-themes">128 種版面風格</button>
+      <button class="tab-btn" data-tab="tab-audio">語音・音樂・音效</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- 分頁 1：推薦配色與自訂圖片網址 -->
+      <div class="tab-pane is-active" id="tab-colors">
+        <div class="section-card">
+          <div class="section-title">
+            <span>精選推薦畫面配色</span>
+            <button class="btn-small ghost" id="resetDefaultBluePurpleBtn" style="height:30px;font-size:0.75rem;">還原藍紫預設</button>
+          </div>
+          <div class="recommended-grid" id="recommendedPalettesGrid"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title"><span>自訂背景圖片網址</span></div>
+          <p style="font-size:0.8rem;opacity:0.75;line-height:1.45;">
+            貼上任何公開圖片網址（HTTPS），套用後將成為您的計時器全螢幕背景圖。
+          </p>
+          <div class="url-input-group">
+            <input type="url" class="text-input" id="bgImageUrlInput" placeholder="https://example.com/wallpaper.jpg" />
+            <button class="btn-small" id="applyBgImageBtn">套用</button>
+            <button class="btn-small ghost" id="clearBgImageBtn">清除</button>
+          </div>
+          <div class="range-row">
+            <span>背景暗度遮罩</span>
+            <input type="range" id="bgOverlaySlider" min="0" max="80" value="35" />
+            <span id="bgOverlayVal">35%</span>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title"><span>依時間隨機背景設定</span></div>
+          <div class="toggle-row">
+            <span>切換不同倒數時間時，依時段隨機換背景</span>
+            <label class="switch">
+              <input type="checkbox" id="autoRandomByTimeToggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <button class="btn-small" id="triggerTimeRandomBtn" style="width:100%;">
+            🎲 立即依現在時段隨機推薦風格
+          </button>
+        </div>
+      </div>
+
+      <!-- 分頁 2：128 種版面風格 (64亮 + 64暗) -->
+      <div class="tab-pane" id="tab-themes">
+        <div class="section-card">
+          <div class="section-title">
+            <span>128 種版面與計時器樣式切換</span>
+            <button class="btn-small" id="randomAnyThemeBtn" style="height:30px;font-size:0.76rem;">🎲 隨機 1/128</button>
+          </div>
+          <input type="text" class="text-input" id="themeSearchInput" placeholder="搜尋風格名稱或分類（例如：科技、卡通、海洋、雲海、風景）" />
+          <div class="filter-pills" id="themeToneFilters">
+            <button class="filter-pill is-active" data-tone="all">全部 (128)</button>
+            <button class="filter-pill" data-tone="light">亮色系 (64)</button>
+            <button class="filter-pill" data-tone="dark">深色/霓虹 (64)</button>
+          </div>
+          <div class="filter-pills" id="themeCatFilters">
+            <button class="filter-pill is-active" data-cat="all">全部分類</button>
+            <button class="filter-pill" data-cat="科技感">科技感</button>
+            <button class="filter-pill" data-cat="卡通">卡通</button>
+            <button class="filter-pill" data-cat="風景">風景</button>
+            <button class="filter-pill" data-cat="海洋">海洋</button>
+            <button class="filter-pill" data-cat="雲海">雲海</button>
+            <button class="filter-pill" data-cat="宇宙星空">宇宙星空</button>
+            <button class="filter-pill" data-cat="極簡質感">極簡質感</button>
+            <button class="filter-pill" data-cat="霓虹電音">霓虹電音</button>
+          </div>
+          <div class="themes-grid-128" id="themesGrid128"></div>
+        </div>
+      </div>
+
+      <!-- 分頁 3：語音倒數、背景音樂與 PlaySound 音效 -->
+      <div class="tab-pane" id="tab-audio">
+        <div class="section-card">
+          <div class="section-title"><span>語音播報倒數計時</span></div>
+          <div class="toggle-row">
+            <span>啟用語音倒數（開始 / 最後10秒 / 時間到）</span>
+            <label class="switch">
+              <input type="checkbox" id="voiceCountdownToggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="toggle-row">
+            <span>每秒溫和滴答音效</span>
+            <label class="switch">
+              <input type="checkbox" id="tickSoundToggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="range-row">
+            <span>音效與語音音量</span>
+            <input type="range" id="sfxVolumeSlider" min="0" max="100" value="80" />
+            <span id="sfxVolumeVal">80%</span>
+          </div>
+          <button class="btn-small ghost" id="testVoiceBtn">測試繁體中文語音播報</button>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title">
+            <span>內建音樂播放器 (Web Audio API)</span>
+            <button class="btn-small" id="drawerMusicToggleBtn" style="height:30px;">播放</button>
+          </div>
+          <div class="range-row">
+            <span>背景音樂音量</span>
+            <input type="range" id="musicVolumeSlider" min="0" max="100" value="45" />
+            <span id="musicVolumeVal">45%</span>
+          </div>
+          <div class="track-list" id="musicTrackList"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title"><span>預留遊戲與計時音效測試 (PlaySound)</span></div>
+          <p style="font-size:0.78rem;opacity:0.74;">
+            全數以原生 Web Audio API 即時生成，無外部 .mp3 檔案，可直接於後續關卡擴充呼叫。
+          </p>
+          <div class="sound-test-grid">
+            <button class="btn-small ghost" data-sound="點擊牌">點擊牌</button>
+            <button class="btn-small ghost" data-sound="配對成功">配對成功</button>
+            <button class="btn-small ghost" data-sound="失敗">失敗</button>
+            <button class="btn-small ghost" data-sound="通關">通關</button>
+            <button class="btn-small ghost" data-sound="時間到">時間到</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toastMsg"></div>
+
+  <script>
+    /**
+     * ==========================================================================
+     * 模組 1：Web Audio API 音效引擎與預留 PlaySound 函數
+     * 支援：點擊牌、配對成功、失敗、通關、時間到、以及計時器互動音效
+     * ==========================================================================
+     */
+    const AudioSystem = (() => {
+      let audioCtx = null;
+      let masterVolume = 0.8;
+
+      function ensureContext() {
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioContextClass();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, duration, type = 'sine', startOffset = 0, peakGain = 0.28, endFreq = null) {
+        const ctx = ensureContext();
+        const now = ctx.currentTime + startOffset;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+        }
+
+        const vol = Math.max(0.0001, peakGain * masterVolume);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      /**
+       * 預留之統一音效播放函數（支援中文與英文鍵名，無須外部 .mp3）
+       * @param {string} soundType - '點擊牌' | '配對成功' | '失敗' | '通關' | '時間到' | 'tick' | 'countdown' | 'ui'
+       */
+      function play(soundType) {
+        try {
+          switch (soundType) {
+            case '點擊牌':
+            case 'card_click':
+              playTone(680, 0.08, 'triangle', 0, 0.24, 920);
+              break;
+
+            case '配對成功':
+            case 'match_success':
+              playTone(523.25, 0.14, 'sine', 0, 0.25);     // C5
+              playTone(659.25, 0.16, 'sine', 0.08, 0.25);  // E5
+              playTone(783.99, 0.24, 'triangle', 0.16, 0.28); // G5
+              break;
+
+            case '失敗':
+            case 'fail':
+              playTone(280, 0.18, 'sawtooth', 0, 0.18, 220);
+              playTone(195, 0.28, 'sawtooth', 0.16, 0.18, 130);
+              break;
+
+            case '通關':
+            case 'stage_clear':
+              [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((hz, idx) => {
+                playTone(hz, 0.28, 'triangle', idx * 0.09, 0.26);
+              });
+              break;
+
+            case '時間到':
+            case 'time_up':
+              for (let i = 0; i < 3; i++) {
+                const offset = i * 0.36;
+                playTone(880, 0.14, 'square', offset, 0.22);
+                playTone(1174.66, 0.18, 'triangle', offset + 0.14, 0.26);
+              }
+              break;
+
+            case 'tick':
+              playTone(1050, 0.035, 'sine', 0, 0.09, 720);
+              break;
+
+            case 'countdown':
+              playTone(740, 0.11, 'sine', 0, 0.22);
+              break;
+
+            case 'ui':
+            default:
+              playTone(540, 0.06, 'sine', 0, 0.12, 660);
+              break;
+          }
+        } catch (err) {
+          console.warn('音效播放初始化略過：', err);
+        }
+      }
+
+      function setVolume(val) {
+        masterVolume = Math.min(1, Math.max(0, val));
+      }
+
+      return { ensureContext, play, setVolume };
+    })();
+
+    // 全域預留函式：供本計時器與未來關卡擴充直接呼叫 PlaySound('點擊牌') 等
+    function PlaySound(soundName) {
+      AudioSystem.play(soundName);
+    }
+
+    /**
+     * ==========================================================================
+     * 模組 2：語音播報倒數系統 (Web Speech API)
+     * ==========================================================================
+     */
+    const VoiceAnnouncer = (() => {
+      let enabled = true;
+      let volume = 0.85;
+      let selectedVoice = null;
+
+      function pickTaiwanVoice() {
+        if (!('speechSynthesis' in window)) return null;
+        const voices = window.speechSynthesis.getVoices();
+        return (
+          voices.find(v => v.lang === 'zh-TW') ||
+          voices.find(v => v.lang.toLowerCase().includes('zh-hant')) ||
+          voices.find(v => v.lang.toLowerCase().startsWith('zh')) ||
+          null
+        );
+      }
+
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.onvoiceschanged = () => {
+          selectedVoice = pickTaiwanVoice();
+        };
+      }
+
+      function speak(text, { interrupt = true, rate = 1.05 } = {}) {
+        if (!enabled || !('speechSynthesis' in window)) return;
+        try {
+          if (interrupt) window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'zh-TW';
+          if (!selectedVoice) selectedVoice = pickTaiwanVoice();
+          if (selectedVoice) utter.voice = selectedVoice;
+          utter.volume = volume;
+          utter.rate = rate;
+          utter.pitch = 1.02;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          console.warn('語音播報失敗：', e);
+        }
+      }
+
+      function setEnabled(flag) { enabled = Boolean(flag); }
+      function isEnabled() { return enabled; }
+      function setVolume(val) { volume = Math.min(1, Math.max(0, val)); }
+
+      return { speak, setEnabled, isEnabled, setVolume };
+    })();
+
+    /**
+     * ==========================================================================
+     * 模組 3：內建背景音樂播放器 (純 Web Audio API 合成多曲風循環音樂)
+     * ==========================================================================
+     */
+    const MusicPlayer = (() => {
+      const TRACKS = [
+        { id: 'ocean', name: '深海專注（海浪與五聲音階）', tempoMs: 700, wave: 'sine', notes: [261.63, 293.66, 329.63, 392.0, 440.0, 523.25], noise: 0.045 },
+        { id: 'cyber', name: '科技脈動（電子合成琶音）', tempoMs: 320, wave: 'triangle', notes: [220, 261.63, 329.63, 392.0, 440, 392.0, 329.63, 293.66], noise: 0.0 },
+        { id: 'cloud', name: '雲海冥想（空靈暖音風鈴）', tempoMs: 920, wave: 'sine', notes: [349.23, 440.0, 523.25, 659.25, 587.33], noise: 0.02 },
+        { id: 'piano', name: '晨光森林（柔板電鋼琴）', tempoMs: 560, wave: 'triangle', notes: [261.63, 329.63, 392.0, 493.88, 440.0, 392.0, 329.63], noise: 0.0 },
+        { id: 'cartoon', name: '卡通像素（輕快八位元）', tempoMs: 260, wave: 'square', notes: [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99], noise: 0.0 },
+        { id: 'rain', name: '午後微雨（細雨舒眠白噪）', tempoMs: 1100, wave: 'sine', notes: [196.0, 246.94, 293.66, 329.63], noise: 0.07 }
+      ];
+
+      let isPlaying = false;
+      let currentIndex = 0;
+      let stepIndex = 0;
+      let loopTimer = null;
+      let musicVolume = 0.45;
+      let noiseSource = null;
+      let noiseGain = null;
+
+      function startNoiseLayer(ctx, amount) {
+        stopNoiseLayer();
+        if (amount <= 0) return;
+        const bufferSize = ctx.sampleRate * 2;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const output = buffer.getChannelData(0);
+        let lastOut = 0.0;
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          output[i] = (lastOut + 0.03 * white) / 1.03;
+          lastOut = output[i];
+          output[i] *= 2.5;
+        }
+        noiseSource = ctx.createBufferSource();
+        noiseSource.buffer = buffer;
+        noiseSource.loop = true;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 680;
+
+        noiseGain = ctx.createGain();
+        noiseGain.gain.value = amount * musicVolume;
+
+        noiseSource.connect(filter);
+        filter.connect(noiseGain);
+        noiseGain.connect(ctx.destination);
+        noiseSource.start();
+      }
+
+      function stopNoiseLayer() {
+        if (noiseSource) {
+          try { noiseSource.stop(); } catch (_) {}
+          noiseSource.disconnect();
+          noiseSource = null;
+        }
+        if (noiseGain) {
+          noiseGain.disconnect();
+          noiseGain = null;
+        }
+      }
+
+      function playStep() {
+        if (!isPlaying) return;
+        const ctx = AudioSystem.ensureContext();
+        const track = TRACKS[currentIndex];
+        const freq = track.notes[stepIndex % track.notes.length];
+        stepIndex++;
+
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+
+        osc.type = track.wave;
+        osc.frequency.setValueAtTime(freq, now);
+
+        filter.type = 'lowpass';
+        filter.frequency.value = track.wave === 'square' ? 1400 : 1800;
+
+        const dur = (track.tempoMs / 1000) * 1.45;
+        const basePeak = track.wave === 'square' ? 0.08 : 0.14;
+        const peak = Math.max(0.0001, basePeak * musicVolume);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(peak, now + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+      }
+
+      function start() {
+        const ctx = AudioSystem.ensureContext();
+        stop();
+        isPlaying = true;
+        const track = TRACKS[currentIndex];
+        startNoiseLayer(ctx, track.noise);
+        playStep();
+        loopTimer = setInterval(playStep, track.tempoMs);
+      }
+
+      function stop() {
+        isPlaying = false;
+        if (loopTimer) {
+          clearInterval(loopTimer);
+          loopTimer = null;
+        }
+        stopNoiseLayer();
+      }
+
+      function toggle() {
+        if (isPlaying) stop();
+        else start();
+        return isPlaying;
+      }
+
+      function selectTrack(index) {
+        currentIndex = (index + TRACKS.length) % TRACKS.length;
+        stepIndex = 0;
+        if (isPlaying) start();
+      }
+
+      function nextTrack() {
+        selectTrack(currentIndex + 1);
+        return TRACKS[currentIndex];
+      }
+
+      function setVolume(val) {
+        musicVolume = Math.min(1, Math.max(0, val));
+        if (noiseGain) {
+          noiseGain.gain.value = TRACKS[currentIndex].noise * musicVolume;
+        }
+      }
+
+      function getState() {
+        return {
+          isPlaying,
+          currentIndex,
+          currentTrack: TRACKS[currentIndex],
+          tracks: TRACKS
+        };
+      }
+
+      return { start, stop, toggle, selectTrack, nextTrack, setVolume, getState };
+    })();
+
+    /**
+     * ==========================================================================
+     * 模組 4：128 種版面與計時器風格庫 (64 亮配色 + 64 暗配色) 與依時段隨機系統
+     * ==========================================================================
+     */
+    const ThemeCatalog = (() => {
+      const CATEGORIES = ['科技感', '卡通', '風景', '海洋', '雲海', '宇宙星空', '極簡質感', '霓虹電音'];
+      const LAYOUTS = [
+        'ring', 'cyber-hud', 'cartoon-pop', 'horizon-split', 'cloud-pill', 'double-ring', 'bold-minimal', 'neon-octa',
+        'retro-led', 'wave-badge', 'ink-classic', 'minimal-giant', 'ring', 'cyber-hud', 'cloud-pill', 'cartoon-pop'
+      ];
+      const PATTERNS = ['tech', 'cartoon', 'landscape', 'ocean', 'cloud', 'cosmos', 'none', 'tech'];
+
+      const LIGHT_NAMES = [
+        '雲海晨曦', '海洋晴空', '卡通檸檬', '科技白金', '櫻花初雪', '薄荷汽水', '奶油布丁', '北歐極簡',
+        '晨光微風', '珊瑚淺灘', '芒果氣泡', '銀翼實驗室', '抹茶拿鐵', '晴空萬里', '蜜桃蘇打', '紙雕藝術',
+        '雪頂雲瀑', '蔚藍浪花', '糖果積木', '未來白盾', '薰衣草田', '微風稻浪', '白瓷青花', '日出金沙',
+        '棉花糖雲', '翡翠礁岩', '橘子汽水', '光子晶片', '水墨留白', '向日葵海', '青蘋果園', '雲端漫步',
+        '杏仁牛奶', '海鹽焦糖', '童話城堡', '精密儀表', '山嵐晨露', '碧波蕩漾', '香草奶昔', '珍珠貝殼',
+        '輕羽浮雲', '地中海藍', '草莓鮮奶', '量子光學', '春日櫻吹', '琥珀蜂蜜', '象牙極簡', '日光浴場',
+        '高山雪原', '藍眼淚岸', '哈密瓜冰', '純淨介面', '玫瑰石英', '青檸蘇打', '霧凇奇景', '熱氣球天',
+        '白浪沙灘', '檸檬塔派', '太空站白', '清晨森林', '蜜瓜雪酪', '水彩藍天', '琉璃日光', '微光雲朵'
+      ];
+
+      const DARK_NAMES = [
+        '藍紫極光', '深海藍鯨', '賽博龐克', '夜幕雲海', '宇宙星雲', '夜景山嵐', '暗夜卡通', '極簡玄黑',
+        '電磁脈衝', '馬里亞納', '霓虹東京', '暴風雲層', '獵戶座星', '火山熔岩', '螢光塗鴉', '黑曜質感',
+        '量子矩陣', '藍寶石海', '暗夜電競', '雷電積雲', '銀河旋臂', '極地夜光', '夜光積木', '深灰鋁殼',
+        '全息雷達', '珊瑚夜潛', '紫紅雷射', '月照雲海', '黑洞視界', '月夜楓林', '糖果夜總', '碳纖維黑',
+        '神經網路', '幽藍海溝', '合成波浪', '紫霧雲頂', '星際迷航', '深林螢火', '夜光貼紙', '石墨極簡',
+        '光子核心', '極地冰海', '街機霓虹', '暮色雲霞', '雙星系統', '雪夜木屋', '卡通鬼屋', '墨玉光澤',
+        '機械甲板', '月光潮汐', '藍粉迷幻', '暴雪雲端', '超新星爆', '夜櫻吹雪', '像素夜晚', '霧面玄鐵',
+        '星艦艦橋', '熱帶夜海', '電音派對', '星空雲毯', '深空冥想', '玄武岩岸', '霓虹泡泡', '純黑流光'
+      ];
+
+      // 依分類給定主色相中心，並為 64 亮與 64 暗各別產生獨立色相、飽和與漸層角度
+      const CAT_HUES = {
+        '科技感': 198,
+        '卡通': 38,
+        '風景': 142,
+        '海洋': 206,
+        '雲海': 220,
+        '宇宙星空': 258,
+        '極簡質感': 215,
+        '霓虹電音': 308
+      };
+
+      const themes = [];
+
+      // 產生 64 種亮配色（各自擁有獨特漸層、強調色與版面樣式）
+      for (let i = 0; i < 64; i++) {
+        const catIdx = i % CATEGORIES.length;
+        const category = CATEGORIES[catIdx];
+        const baseHue = CAT_HUES[category];
+        const h1 = (baseHue + i * 11) % 360;
+        const h2 = (h1 + 28 + (i % 5) * 9) % 360;
+        const angle = 105 + ((i * 23) % 150);
+        const sat = category === '極簡質感' ? 24 : 76 + (i % 3) * 7;
+        const c1 = `hsl(${h1}, ${sat}%, ${91 - (i % 4) * 3}%)`;
+        const c2 = `hsl(${h2}, ${Math.min(95, sat + 8)}%, ${82 - (i % 3) * 3}%)`;
+        const accent = `hsl(${(h1 + 12) % 360}, 85%, 42%)`;
+        const accent2 = `hsl(${(h2 + 34) % 360}, 82%, 48%)`;
+
+        themes.push({
+          id: i + 1,
+          code: `#${String(i + 1).padStart(3, '0')}`,
+          name: LIGHT_NAMES[i],
+          isLight: true,
+          category,
+          layout: LAYOUTS[i % LAYOUTS.length],
+          pattern: PATTERNS[catIdx],
+          bgGradient: `linear-gradient(${angle}deg, ${c1} 0%, ${c2} 100%)`,
+          accent,
+          accent2,
+          textPrimary: `hsl(${h1}, 38%, 14%)`,
+          textSecondary: `hsla(${h1}, 28%, 18%, 0.75)`,
+          surfaceBg: 'rgba(255, 255, 255, 0.66)',
+          surfaceHover: 'rgba(255, 255, 255, 0.86)',
+          surfaceBorder: 'rgba(15, 23, 42, 0.14)'
+        });
+      }
+
+      // 產生 64 種暗配色（#065 鎖定預設藍色至紫色漸層，其餘 63 種全數各自獨立）
+      for (let i = 0; i < 64; i++) {
+        const catIdx = i % CATEGORIES.length;
+        const category = CATEGORIES[catIdx];
+        const baseHue = CAT_HUES[category];
+        const h1 = (baseHue + i * 13) % 360;
+        const h2 = (h1 + 36 + (i % 4) * 12) % 360;
+        const angle = 115 + ((i * 29) % 140);
+        const sat = category === '極簡質感' ? 18 : 68 + (i % 4) * 7;
+
+        const isDefault = i === 0;
+        const bgGradient = isDefault
+          ? 'linear-gradient(135deg, #1e3a8a 0%, #4c1d95 52%, #7c3aed 100%)'
+          : `linear-gradient(${angle}deg, hsl(${h1}, ${sat}%, ${13 + (i % 4) * 3}%) 0%, hsl(${h2}, ${Math.min(92, sat + 10)}%, ${22 + (i % 3) * 4}%) 100%)`;
+
+        themes.push({
+          id: 65 + i,
+          code: `#${String(65 + i).padStart(3, '0')}`,
+          name: DARK_NAMES[i],
+          isLight: false,
+          category,
+          layout: isDefault ? 'ring' : LAYOUTS[(i + 3) % LAYOUTS.length],
+          pattern: isDefault ? 'cosmos' : PATTERNS[catIdx],
+          bgGradient,
+          accent: isDefault ? '#38bdf8' : `hsl(${(h1 + 16) % 360}, 92%, 64%)`,
+          accent2: isDefault ? '#c084fc' : `hsl(${(h2 + 40) % 360}, 90%, 68%)`,
+          textPrimary: '#ffffff',
+          textSecondary: 'rgba(255, 255, 255, 0.78)',
+          surfaceBg: 'rgba(255, 255, 255, 0.11)',
+          surfaceHover: 'rgba(255, 255, 255, 0.2)',
+          surfaceBorder: 'rgba(255, 255, 255, 0.22)'
+        });
+      }
+
+      // 精選推薦配色清單（對應上面的風格 ID）
+      const RECOMMENDED = [
+        { themeId: 65, desc: '預設藍色至紫色漸層' },
+        { themeId: 67, desc: '電競霓虹紫紅科技' },
+        { themeId: 1,  desc: '清爽亮色雲海晨曦' },
+        { themeId: 2,  desc: '明亮海洋晴空泡泡' },
+        { themeId: 66, desc: '靜謐深海藍鯨專注' },
+        { themeId: 3,  desc: '活潑卡通糖果亮彩' }
+      ];
+
+      function getCurrentTimePeriod() {
+        const hour = new Date().getHours();
+        if (hour >= 5 && hour < 9) return { label: '清晨', preferLight: true, cats: ['雲海', '風景', '海洋'] };
+        if (hour >= 9 && hour < 12) return { label: '上午', preferLight: true, cats: ['科技感', '極簡質感', '雲海'] };
+        if (hour >= 12 && hour < 17) return { label: '午後', preferLight: null, cats: ['海洋', '卡通', '風景'] };
+        if (hour >= 17 && hour < 20) return { label: '黃昏', preferLight: false, cats: ['風景', '雲海', '霓虹電音'] };
+        return { label: '夜晚', preferLight: false, cats: ['宇宙星空', '科技感', '霓虹電音', '海洋'] };
+      }
+
+      function pickRandomByTime(excludeId = null) {
+        const period = getCurrentTimePeriod();
+        let pool = themes.filter(t => {
+          const lightMatch = period.preferLight === null ? true : t.isLight === period.preferLight;
+          return lightMatch && period.cats.includes(t.category) && t.id !== excludeId;
+        });
+        if (pool.length === 0) pool = themes.filter(t => t.id !== excludeId);
+        return { theme: pool[Math.floor(Math.random() * pool.length)], period };
+      }
+
+      function pickAnyRandom(excludeId = null) {
+        const pool = themes.filter(t => t.id !== excludeId);
+        return pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      function getById(id) {
+        return themes.find(t => t.id === id) || themes[64];
+      }
+
+      return { themes, RECOMMENDED, getCurrentTimePeriod, pickRandomByTime, pickAnyRandom, getById };
+    })();
+
+    /**
+     * ==========================================================================
+     * 模組 5：背景環境粒子特效畫布 (Ambient Canvas Engine)
+     * ==========================================================================
+     */
+    const AmbientParticles = (() => {
+      const canvas = document.getElementById('ambientCanvas');
+      const ctx = canvas.getContext('2d');
+      let width = 0;
+      let height = 0;
+      let particles = [];
+      let currentPattern = 'cosmos';
+      let currentAccent = '#38bdf8';
+
+      function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      }
+
+      function initParticles() {
+        particles = Array.from({ length: 34 }, () => ({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          r: 1.5 + Math.random() * 4.5,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: -0.25 - Math.random() * 0.55,
+          alpha: 0.15 + Math.random() * 0.45
+        }));
+      }
+
+      function setThemeVisual(pattern, accent) {
+        currentPattern = pattern;
+        currentAccent = accent;
+      }
+
+      function frame() {
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = currentAccent;
+
+        for (const p of particles) {
+          if (currentPattern === 'ocean') {
+            p.y += p.vy * 1.1;
+            p.x += Math.sin(p.y * 0.02) * 0.4;
+          } else if (currentPattern === 'cloud') {
+            p.x += Math.abs(p.vx) + 0.2;
+            p.y += Math.sin(p.x * 0.01) * 0.15;
+          } else if (currentPattern === 'tech') {
+            p.y += p.vy * 1.5;
+          } else {
+            p.x += p.vx;
+            p.y += p.vy * 0.5;
+          }
+
+          if (p.y < -10) p.y = height + 10;
+          if (p.y > height + 10) p.y = -10;
+          if (p.x < -10) p.x = width + 10;
+          if (p.x > width + 10) p.x = -10;
+
+          ctx.globalAlpha = p.alpha;
+          ctx.beginPath();
+          if (currentPattern === 'tech') {
+            ctx.rect(p.x, p.y, p.r * 1.6, p.r * 1.6);
+          } else {
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          }
+          ctx.fill();
+        }
+        requestAnimationFrame(frame);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      initParticles();
+      requestAnimationFrame(frame);
+
+      return { setThemeVisual };
+    })();
+
+    /**
+     * ==========================================================================
+     * 模組 6：倒數計時器核心邏輯與 UI 控制器
+     * ==========================================================================
+     */
+    const TimerApp = (() => {
+      // 狀態變數（語意化命名）
+      const DEFAULT_SECONDS = 5 * 60; // 預設 5 分鐘
+      let totalConfiguredSeconds = DEFAULT_SECONDS;
+      let remainingSeconds = DEFAULT_SECONDS;
+      let isRunning = false;
+      let intervalId = null;
+      let tickSoundEnabled = false;
+      let autoRandomByTimeEnabled = true;
+      let activeThemeId = 65; // 預設 #065 藍紫極光
+
+      // DOM 元件快取
+      const dom = {
+        timerShell: document.getElementById('timerShell'),
+        timerDisplay: document.getElementById('timerDisplay'),
+        timerStatusText: document.getElementById('timerStatusText'),
+        progressRing: document.getElementById('progressRing'),
+        startPauseBtn: document.getElementById('startPauseBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+        plusOneMinBtn: document.getElementById('plusOneMinBtn'),
+        minusOneMinBtn: document.getElementById('minusOneMinBtn'),
+        presetButtons: document.getElementById('presetButtons'),
+        timerDialBtn: document.getElementById('timerDialBtn'),
+        // 自訂時間對話方塊
+        customTimeModal: document.getElementById('customTimeModal'),
+        inputMinutes: document.getElementById('inputMinutes'),
+        inputSeconds: document.getElementById('inputSeconds'),
+        cancelCustomTimeBtn: document.getElementById('cancelCustomTimeBtn'),
+        applyCustomTimeBtn: document.getElementById('applyCustomTimeBtn'),
+        applyAndStartBtn: document.getElementById('applyAndStartBtn'),
+        // 設定抽屜
+        openSettingsBtn: document.getElementById('openSettingsBtn'),
+        closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+        settingsBackdrop: document.getElementById('settingsBackdrop'),
+        settingsDrawer: document.getElementById('settingsDrawer'),
+        recommendedPalettesGrid: document.getElementById('recommendedPalettesGrid'),
+        themesGrid128: document.getElementById('themesGrid128'),
+        themeSearchInput: document.getElementById('themeSearchInput'),
+        themeToneFilters: document.getElementById('themeToneFilters'),
+        themeCatFilters: document.getElementById('themeCatFilters'),
+        // 背景圖片與風格標籤
+        bgImageUrlInput: document.getElementById('bgImageUrlInput'),
+        applyBgImageBtn: document.getElementById('applyBgImageBtn'),
+        clearBgImageBtn: document.getElementById('clearBgImageBtn'),
+        bgOverlaySlider: document.getElementById('bgOverlaySlider'),
+        bgOverlayVal: document.getElementById('bgOverlayVal'),
+        currentThemeLabel: document.getElementById('currentThemeLabel'),
+        timePeriodLabel: document.getElementById('timePeriodLabel'),
+        styleCategoryKicker: document.getElementById('styleCategoryKicker'),
+        quickRandomThemeBtn: document.getElementById('quickRandomThemeBtn'),
+        autoRandomByTimeToggle: document.getElementById('autoRandomByTimeToggle'),
+        triggerTimeRandomBtn: document.getElementById('triggerTimeRandomBtn'),
+        randomAnyThemeBtn: document.getElementById('randomAnyThemeBtn'),
+        resetDefaultBluePurpleBtn: document.getElementById('resetDefaultBluePurpleBtn'),
+        // 語音與音樂
+        voiceCountdownToggle: document.getElementById('voiceCountdownToggle'),
+        tickSoundToggle: document.getElementById('tickSoundToggle'),
+        sfxVolumeSlider: document.getElementById('sfxVolumeSlider'),
+        sfxVolumeVal: document.getElementById('sfxVolumeVal'),
+        testVoiceBtn: document.getElementById('testVoiceBtn'),
+        musicVolumeSlider: document.getElementById('musicVolumeSlider'),
+        musicVolumeVal: document.getElementById('musicVolumeVal'),
+        musicTrackList: document.getElementById('musicTrackList'),
+        drawerMusicToggleBtn: document.getElementById('drawerMusicToggleBtn'),
+        dockMusicToggleBtn: document.getElementById('dockMusicToggleBtn'),
+        dockMusicLabel: document.getElementById('dockMusicLabel'),
+        dockNextTrackBtn: document.getElementById('dockNextTrackBtn'),
+        dockTrackName: document.getElementById('dockTrackName'),
+        dockVoiceToggleBtn: document.getElementById('dockVoiceToggleBtn'),
+        dockTimeThemeBtn: document.getElementById('dockTimeThemeBtn'),
+        bottomDock: document.getElementById('bottomDock'),
+        toastMsg: document.getElementById('toastMsg')
+      };
+
+      const RING_CIRCUMFERENCE = 2 * Math.PI * 114;
+      dom.progressRing.style.strokeDasharray = `${RING_CIRCUMFERENCE} ${RING_CIRCUMFERENCE}`;
+
+      let toastTimer = null;
+      function showToast(message) {
+        dom.toastMsg.textContent = message;
+        dom.toastMsg.classList.add('is-visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => dom.toastMsg.classList.remove('is-visible'), 2400);
+      }
+
+      function formatSeconds(sec) {
+        const clamped = Math.max(0, Math.floor(sec));
+        const mins = Math.floor(clamped / 60);
+        const secs = clamped % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function updateDisplay() {
+        const formatted = formatSeconds(remainingSeconds);
+        dom.timerDisplay.textContent = formatted;
+        document.title = isRunning ? `(${formatted}) 倒數中｜極光計時器` : '極光倒數計時器｜128種風格・語音・音樂';
+
+        const ratio = totalConfiguredSeconds > 0 ? remainingSeconds / totalConfiguredSeconds : 0;
+        const offset = RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, ratio)));
+        dom.progressRing.style.strokeDashoffset = offset;
+
+        dom.timerShell.classList.toggle('is-running', isRunning);
+        dom.timerShell.classList.toggle('is-critical', isRunning && remainingSeconds > 0 && remainingSeconds <= 10);
+
+        if (isRunning) {
+          dom.startPauseBtn.textContent = '暫停倒數';
+          dom.timerStatusText.textContent = remainingSeconds <= 10 ? '即將結束' : '專注倒數中';
+        } else if (remainingSeconds === 0) {
+          dom.startPauseBtn.textContent = '重新開始';
+          dom.timerStatusText.textContent = '時間到！';
+        } else if (remainingSeconds < totalConfiguredSeconds) {
+          dom.startPauseBtn.textContent = '繼續倒數';
+          dom.timerStatusText.textContent = '已暫停';
+        } else {
+          dom.startPauseBtn.textContent = '開始倒數';
+          dom.timerStatusText.textContent = '準備就緒';
+        }
+      }
+
+      function highlightActivePreset(minutesValue) {
+        dom.presetButtons.querySelectorAll('.btn-chip').forEach(btn => {
+          btn.classList.toggle('is-active', Number(btn.dataset.minutes) === minutesValue && remainingSeconds === minutesValue * 60);
+        });
+      }
+
+      function setDurationSeconds(newSeconds, { autoStart = false, maybeChangeBg = false } = {}) {
+        pauseTimer();
+        dom.timerShell.classList.remove('is-finished');
+        totalConfiguredSeconds = Math.max(1, Math.floor(newSeconds));
+        remainingSeconds = totalConfiguredSeconds;
+
+        const exactMinutes = totalConfiguredSeconds % 60 === 0 ? totalConfiguredSeconds / 60 : null;
+        highlightActivePreset(exactMinutes);
+        updateDisplay();
+
+        if (maybeChangeBg && autoRandomByTimeEnabled) {
+          applyTimeRandomTheme({ silentToast: true });
+        }
+        if (autoStart) startTimer();
+      }
+
+      function adjustMinutes(deltaMinutes) {
+        PlaySound('ui');
+        const deltaSeconds = deltaMinutes * 60;
+        let nextRemaining = remainingSeconds + deltaSeconds;
+        if (deltaMinutes < 0 && nextRemaining <= 0) {
+          if (remainingSeconds <= 10) {
+            showToast('已達最低 10 秒倒數時間');
+            return;
+          }
+          nextRemaining = 10;
+        }
+        remainingSeconds = nextRemaining;
+        totalConfiguredSeconds = isRunning
+          ? Math.max(totalConfiguredSeconds, remainingSeconds)
+          : Math.max(1, remainingSeconds);
+        highlightActivePreset(null);
+        updateDisplay();
+        showToast(deltaMinutes > 0 ? '已增加 1 分鐘' : nextRemaining === 10 ? '已調整為最低 10 秒' : '已減少 1 分鐘');
+      }
+
+      function handleTimerComplete() {
+        pauseTimer();
+        remainingSeconds = 0;
+        updateDisplay();
+        dom.timerShell.classList.add('is-finished');
+        PlaySound('時間到');
+        VoiceAnnouncer.speak('時間到！倒數結束。');
+        showToast('⏰ 時間到！');
+      }
+
+      function startTimer() {
+        if (isRunning) return;
+        if (remainingSeconds <= 0) {
+          remainingSeconds = totalConfiguredSeconds;
+        }
+        AudioSystem.ensureContext();
+        dom.timerShell.classList.remove('is-finished');
+        isRunning = true;
+        updateDisplay();
+
+        const m = Math.floor(remainingSeconds / 60);
+        const s = remainingSeconds % 60;
+        const startText = m > 0 && s > 0 ? `計時開始，${m}分${s}秒` : m > 0 ? `計時開始，${m}分鐘` : `計時開始，${s}秒`;
+        VoiceAnnouncer.speak(startText);
+
+        clearInterval(intervalId);
+        intervalId = setInterval(() => {
+          remainingSeconds -= 1;
+
+          // 每秒跳動微動畫
+          dom.timerShell.classList.remove('tick-pulse');
+          void dom.timerShell.offsetWidth;
+          dom.timerShell.classList.add('tick-pulse');
+
+          if (remainingSeconds <= 0) {
+            handleTimerComplete();
+            return;
+          }
+
+          if (tickSoundEnabled && remainingSeconds > 10) {
+            PlaySound('tick');
+          }
+
+          // 最後 10 秒語音播報與急促提示音
+          if (remainingSeconds <= 10) {
+            PlaySound('countdown');
+            const numWords = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+            VoiceAnnouncer.speak(numWords[remainingSeconds] || String(remainingSeconds), { rate: 1.25 });
+          } else if (remainingSeconds === 60) {
+            VoiceAnnouncer.speak('剩餘一分鐘');
+          } else if (remainingSeconds === 30) {
+            VoiceAnnouncer.speak('剩餘三十秒');
+          }
+
+          updateDisplay();
+        }, 1000);
+      }
+
+      function pauseTimer() {
+        isRunning = false;
+        clearInterval(intervalId);
+        intervalId = null;
+        updateDisplay();
+      }
+
+      function resetTimer() {
+        PlaySound('ui');
+        pauseTimer();
+        dom.timerShell.classList.remove('is-finished');
+        remainingSeconds = totalConfiguredSeconds;
+        updateDisplay();
+        showToast('已重設時間');
+      }
+
+      /* ---------------- 主題與背景渲染 ---------------- */
+      function applyTheme(themeId, { showNotify = false } = {}) {
+        const theme = ThemeCatalog.getById(themeId);
+        activeThemeId = theme.id;
+        const root = document.documentElement.style;
+        root.setProperty('--bg-gradient', theme.bgGradient);
+        root.setProperty('--accent-color', theme.accent);
+        root.setProperty('--accent-secondary', theme.accent2);
+        root.setProperty('--text-primary', theme.textPrimary);
+        root.setProperty('--text-secondary', theme.textSecondary);
+        root.setProperty('--surface-bg', theme.surfaceBg);
+        root.setProperty('--surface-hover', theme.surfaceHover);
+        root.setProperty('--surface-border', theme.surfaceBorder);
+
+        document.body.dataset.pattern = theme.pattern;
+        document.body.dataset.layout = theme.layout;
+        AmbientParticles.setThemeVisual(theme.pattern, theme.accent);
+
+        const period = ThemeCatalog.getCurrentTimePeriod();
+        dom.currentThemeLabel.textContent = `${theme.code} ${theme.name}（${theme.isLight ? '亮' : '暗'}）`;
+        dom.timePeriodLabel.textContent = `・${period.label}`;
+        dom.styleCategoryKicker.textContent = `${theme.category} ・ ${theme.code} ${theme.name}`;
+
+        renderThemeSelectionsState();
+        if (showNotify) showToast(`已切換風格：${theme.code} ${theme.name}`);
+      }
+
+      function applyTimeRandomTheme({ silentToast = false } = {}) {
+        const { theme, period } = ThemeCatalog.pickRandomByTime(activeThemeId);
+        applyTheme(theme.id);
+        if (!silentToast) showToast(`依「${period.label}」時段隨機切換：${theme.name}`);
+      }
+
+      function applyCustomBackgroundImage(url) {
+        const trimmed = (url || '').trim();
+        if (!trimmed) {
+          document.documentElement.style.setProperty('--bg-image', 'none');
+          document.body.classList.remove('has-custom-bg');
+          showToast('已清除自訂背景圖片');
+          return;
+        }
+        const testImg = new Image();
+        testImg.onload = () => {
+          document.documentElement.style.setProperty('--bg-image', `url("${trimmed.replace(/"/g, '\\"')}")`);
+          document.body.classList.add('has-custom-bg');
+          showToast('已套用自訂背景圖片');
+        };
+        testImg.onerror = () => {
+          showToast('圖片載入失敗，請確認網址是否正確且可公開讀取');
+        };
+        testImg.src = trimmed;
+      }
+
+      /* ---------------- 推薦配色 & 128 種風格清單渲染 ---------------- */
+      let toneFilter = 'all';
+      let catFilter = 'all';
+      let searchFilter = '';
+
+      function renderRecommendedPalettes() {
+        dom.recommendedPalettesGrid.innerHTML = '';
+        ThemeCatalog.RECOMMENDED.forEach(item => {
+          const theme = ThemeCatalog.getById(item.themeId);
+          const btn = document.createElement('button');
+          btn.className = 'palette-card';
+          btn.dataset.themeId = theme.id;
+          btn.innerHTML = `
+            <span class="palette-swatch" style="background:${theme.bgGradient}"></span>
+            <span class="palette-info">
+              <div class="palette-name">${theme.name}</div>
+              <div class="palette-sub">${item.desc}</div>
+            </span>
+          `;
+          btn.addEventListener('click', () => {
+            PlaySound('點擊牌');
+            applyTheme(theme.id, { showNotify: true });
+          });
+          dom.recommendedPalettesGrid.appendChild(btn);
+        });
+      }
+
+      function renderThemesGrid128() {
+        const kw = searchFilter.trim().toLowerCase();
+        const filtered = ThemeCatalog.themes.filter(t => {
+          if (toneFilter === 'light' && !t.isLight) return false;
+          if (toneFilter === 'dark' && t.isLight) return false;
+          if (catFilter !== 'all' && t.category !== catFilter) return false;
+          if (kw && !(`${t.code} ${t.name} ${t.category}`.toLowerCase().includes(kw))) return false;
+          return true;
+        });
+
+        dom.themesGrid128.innerHTML = '';
+        filtered.forEach(t => {
+          const btn = document.createElement('button');
+          btn.className = 'theme-item-btn';
+          btn.dataset.themeId = t.id;
+          btn.innerHTML = `
+            <span class="theme-dot-swatch" style="background:${t.bgGradient}"></span>
+            <span class="theme-meta">
+              <div class="theme-title">${t.code} ${t.name}</div>
+              <div class="theme-tags">${t.category}・${t.isLight ? '亮色' : '深色'}</div>
+            </span>
+          `;
+          btn.addEventListener('click', () => {
+            PlaySound('點擊牌');
+            applyTheme(t.id, { showNotify: true });
+          });
+          dom.themesGrid128.appendChild(btn);
+        });
+        renderThemeSelectionsState();
+      }
+
+      function renderThemeSelectionsState() {
+        dom.recommendedPalettesGrid.querySelectorAll('.palette-card').forEach(el => {
+          el.classList.toggle('is-active', Number(el.dataset.themeId) === activeThemeId);
+        });
+        dom.themesGrid128.querySelectorAll('.theme-item-btn').forEach(el => {
+          el.classList.toggle('is-active', Number(el.dataset.themeId) === activeThemeId);
+        });
+      }
+
+      /* ---------------- 音樂播放器 UI 同步 ---------------- */
+      function renderMusicUI() {
+        const { isPlaying, currentIndex, currentTrack, tracks } = MusicPlayer.getState();
+        dom.dockMusicToggleBtn.classList.toggle('is-on', isPlaying);
+        dom.bottomDock.classList.toggle('music-playing', isPlaying);
+        dom.dockMusicLabel.textContent = isPlaying ? '暫停音樂' : '播放音樂';
+        dom.drawerMusicToggleBtn.textContent = isPlaying ? '暫停' : '播放';
+        dom.dockTrackName.textContent = currentTrack.name.split('（')[0];
+
+        dom.musicTrackList.innerHTML = '';
+        tracks.forEach((tr, idx) => {
+          const btn = document.createElement('button');
+          btn.className = `track-item ${idx === currentIndex ? 'is-active' : ''}`;
+          btn.innerHTML = `<span>♪ ${tr.name}</span><span>${idx === currentIndex && isPlaying ? '播放中' : '選擇'}</span>`;
+          btn.addEventListener('click', () => {
+            MusicPlayer.selectTrack(idx);
+            if (!MusicPlayer.getState().isPlaying) MusicPlayer.start();
+            renderMusicUI();
+          });
+          dom.musicTrackList.appendChild(btn);
+        });
+      }
+
+      /* ---------------- 對話方塊與抽屜開關 ---------------- */
+      function openCustomTimeModal() {
+        PlaySound('ui');
+        dom.inputMinutes.value = Math.floor(remainingSeconds / 60);
+        dom.inputSeconds.value = remainingSeconds % 60;
+        dom.customTimeModal.classList.add('is-open');
+        dom.customTimeModal.setAttribute('aria-hidden', 'false');
+        setTimeout(() => dom.inputMinutes.focus(), 60);
+      }
+
+      function closeCustomTimeModal() {
+        dom.customTimeModal.classList.remove('is-open');
+        dom.customTimeModal.setAttribute('aria-hidden', 'true');
+      }
+
+      function submitCustomTime(autoStart) {
+        const mins = Math.max(0, Math.min(999, parseInt(dom.inputMinutes.value, 10) || 0));
+        const secs = Math.max(0, Math.min(59, parseInt(dom.inputSeconds.value, 10) || 0));
+        const total = mins * 60 + secs;
+        if (total <= 0) {
+          PlaySound('失敗');
+          showToast('請輸入大於 0 秒的時間');
+          return;
+        }
+        PlaySound('配對成功');
+        closeCustomTimeModal();
+        setDurationSeconds(total, { autoStart, maybeChangeBg: true });
+      }
+
+      function openSettings() {
+        PlaySound('ui');
+        dom.settingsBackdrop.classList.add('is-open');
+        dom.settingsDrawer.classList.add('is-open');
+      }
+
+      function closeSettings() {
+        dom.settingsBackdrop.classList.remove('is-open');
+        dom.settingsDrawer.classList.remove('is-open');
+      }
+
+      /* ---------------- 事件綁定 ---------------- */
+      function bindEvents() {
+        dom.startPauseBtn.addEventListener('click', () => {
+          PlaySound('ui');
+          if (isRunning) pauseTimer();
+          else startTimer();
+        });
+
+        dom.resetBtn.addEventListener('click', resetTimer);
+        dom.plusOneMinBtn.addEventListener('click', () => adjustMinutes(1));
+        dom.minusOneMinBtn.addEventListener('click', () => adjustMinutes(-1));
+
+        // 1, 5, 10, 15, 20, 30 分鐘快速按鈕
+        dom.presetButtons.addEventListener('click', e => {
+          const btn = e.target.closest('.btn-chip');
+          if (!btn) return;
+          PlaySound('點擊牌');
+          const mins = Number(btn.dataset.minutes);
+          setDurationSeconds(mins * 60, { maybeChangeBg: true });
+          showToast(`已設定 ${mins} 分鐘`);
+        });
+
+        // 點擊時鐘數字區域開啟設定時間對話方塊
+        dom.timerDialBtn.addEventListener('click', openCustomTimeModal);
+        dom.timerDialBtn.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openCustomTimeModal();
+          }
+        });
+
+        dom.cancelCustomTimeBtn.addEventListener('click', closeCustomTimeModal);
+        dom.customTimeModal.addEventListener('click', e => {
+          if (e.target === dom.customTimeModal) closeCustomTimeModal();
+        });
+        dom.applyCustomTimeBtn.addEventListener('click', () => submitCustomTime(false));
+        dom.applyAndStartBtn.addEventListener('click', () => submitCustomTime(true));
+
+        // 設定抽屜與分頁
+        dom.openSettingsBtn.addEventListener('click', openSettings);
+        dom.closeSettingsBtn.addEventListener('click', closeSettings);
+        dom.settingsBackdrop.addEventListener('click', closeSettings);
+
+        document.querySelectorAll('.tab-btn').forEach(tab => {
+          tab.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('is-active'));
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('is-active'));
+            tab.classList.add('is-active');
+            document.getElementById(tab.dataset.tab).classList.add('is-active');
+          });
+        });
+
+        // 自訂圖片網址與遮罩
+        dom.applyBgImageBtn.addEventListener('click', () => applyCustomBackgroundImage(dom.bgImageUrlInput.value));
+        dom.clearBgImageBtn.addEventListener('click', () => {
+          dom.bgImageUrlInput.value = '';
+          applyCustomBackgroundImage('');
+        });
+        dom.bgOverlaySlider.addEventListener('input', e => {
+          const val = e.target.value;
+          dom.bgOverlayVal.textContent = `${val}%`;
+          document.documentElement.style.setProperty('--bg-overlay', `rgba(10, 15, 35, ${val / 100})`);
+        });
+
+        // 隨機風格與 128 篩選
+        dom.quickRandomThemeBtn.addEventListener('click', () => {
+          PlaySound('點擊牌');
+          applyTimeRandomTheme();
+        });
+        dom.dockTimeThemeBtn.addEventListener('click', () => {
+          PlaySound('點擊牌');
+          applyTimeRandomTheme();
+        });
+        dom.triggerTimeRandomBtn.addEventListener('click', () => {
+          PlaySound('點擊牌');
+          applyTimeRandomTheme();
+        });
+        dom.randomAnyThemeBtn.addEventListener('click', () => {
+          PlaySound('點擊牌');
+          const picked = ThemeCatalog.pickAnyRandom(activeThemeId);
+          applyTheme(picked.id, { showNotify: true });
+        });
+        dom.resetDefaultBluePurpleBtn.addEventListener('click', () => {
+          PlaySound('ui');
+          applyTheme(65, { showNotify: true });
+        });
+        dom.autoRandomByTimeToggle.addEventListener('change', e => {
+          autoRandomByTimeEnabled = e.target.checked;
+        });
+
+        dom.themeSearchInput.addEventListener('input', e => {
+          searchFilter = e.target.value;
+          renderThemesGrid128();
+        });
+        dom.themeToneFilters.addEventListener('click', e => {
+          const pill = e.target.closest('.filter-pill');
+          if (!pill) return;
+          dom.themeToneFilters.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('is-active'));
+          pill.classList.add('is-active');
+          toneFilter = pill.dataset.tone;
+          renderThemesGrid128();
+        });
+        dom.themeCatFilters.addEventListener('click', e => {
+          const pill = e.target.closest('.filter-pill');
+          if (!pill) return;
+          dom.themeCatFilters.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('is-active'));
+          pill.classList.add('is-active');
+          catFilter = pill.dataset.cat;
+          renderThemesGrid128();
+        });
+
+        // 語音、滴答與音效測試
+        function syncVoiceToggle(isOn) {
+          VoiceAnnouncer.setEnabled(isOn);
+          dom.voiceCountdownToggle.checked = isOn;
+          dom.dockVoiceToggleBtn.classList.toggle('is-on', isOn);
+          dom.dockVoiceToggleBtn.textContent = isOn ? '🗣️ 語音倒數：開' : '🗣️ 語音倒數：關';
+        }
+        dom.voiceCountdownToggle.addEventListener('change', e => syncVoiceToggle(e.target.checked));
+        dom.dockVoiceToggleBtn.addEventListener('click', () => syncVoiceToggle(!VoiceAnnouncer.isEnabled()));
+
+        dom.tickSoundToggle.addEventListener('change', e => {
+          tickSoundEnabled = e.target.checked;
+        });
+
+        dom.sfxVolumeSlider.addEventListener('input', e => {
+          const pct = Number(e.target.value);
+          dom.sfxVolumeVal.textContent = `${pct}%`;
+          AudioSystem.setVolume(pct / 100);
+          VoiceAnnouncer.setVolume(pct / 100);
+        });
+
+        dom.testVoiceBtn.addEventListener('click', () => {
+          VoiceAnnouncer.speak('語音倒數計時測試成功，五、四、三、二、一！');
+        });
+
+        document.querySelectorAll('[data-sound]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            PlaySound(btn.dataset.sound);
+            showToast(`已播放音效：${btn.dataset.sound}`);
+          });
+        });
+
+        // 音樂播放器按鈕
+        const toggleMusicHandler = () => {
+          MusicPlayer.toggle();
+          renderMusicUI();
+        };
+        dom.dockMusicToggleBtn.addEventListener('click', toggleMusicHandler);
+        dom.drawerMusicToggleBtn.addEventListener('click', toggleMusicHandler);
+        dom.dockNextTrackBtn.addEventListener('click', () => {
+          const track = MusicPlayer.nextTrack();
+          if (!MusicPlayer.getState().isPlaying) MusicPlayer.start();
+          renderMusicUI();
+          showToast(`切換音樂：${track.name}`);
+        });
+        dom.musicVolumeSlider.addEventListener('input', e => {
+          const pct = Number(e.target.value);
+          dom.musicVolumeVal.textContent = `${pct}%`;
+          MusicPlayer.setVolume(pct / 100);
+        });
+      }
+
+      function init() {
+        renderRecommendedPalettes();
+        renderThemesGrid128();
+        renderMusicUI();
+        applyTheme(65); // 預設藍紫漸層背景 (#065 藍紫極光)
+        updateDisplay();
+        bindEvents();
+      }
+
+      return { init };
+    })();
+
+    document.addEventListener('DOMContentLoaded', TimerApp.init);
+  </script>
+</body>
+</html>
